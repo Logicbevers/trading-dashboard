@@ -1,18 +1,70 @@
 // Enhanced Features: Settings, Export, and Notifications
-// Apple-quality interactions and user customization
+// Optimizations: cached DOM, improved modal management, toast queue system
 
+/**
+ * DashboardEnhancements class - Settings, export, and notification management
+ */
 class DashboardEnhancements {
+    // Constants
+    static TOAST_DURATION = 4000;
+    static TOAST_REMOVE_DELAY = 200;
+    static MAX_TOASTS = 3;
+
     constructor(dashboard) {
         this.dashboard = dashboard;
+        this.toastQueue = [];
+        this.activeToasts = [];
+
+        // Cache DOM elements
+        this.cacheDOM();
+
+        // Initialize features
         this.settings = this.loadSettings();
         this.initializeModals();
         this.initializeExport();
         this.applySettings();
+
+        // Track cleanup handlers
+        this.cleanupHandlers = [];
     }
 
-    // ============================================
-    // Settings Management
-    // ============================================
+    /**
+     * Cache all DOM references
+     */
+    cacheDOM() {
+        // Modals
+        this.settingsModal = document.getElementById('settingsModal');
+        this.exportModal = document.getElementById('exportModal');
+
+        // Settings buttons
+        this.settingsBtn = document.getElementById('settingsBtn');
+        this.closeSettings = document.getElementById('closeSettings');
+        this.saveSettingsBtn = document.getElementById('saveSettings');
+        this.resetSettingsBtn = document.getElementById('resetSettings');
+
+        // Export buttons
+        this.exportBtn = document.getElementById('exportBtn');
+        this.closeExport = document.getElementById('closeExport');
+        this.exportChartBtn = document.getElementById('exportChartImage');
+        this.exportKPIBtn = document.getElementById('exportKPIData');
+        this.exportReportBtn = document.getElementById('exportFullReport');
+
+        // Settings inputs
+        this.accentColorInput = document.getElementById('accentColor');
+        this.densityInput = document.getElementById('density');
+        this.chartRefreshInput = document.getElementById('chartRefresh');
+        this.kpiRefreshInput = document.getElementById('kpiRefresh');
+        this.reducedMotionInput = document.getElementById('reducedMotion');
+        this.highContrastInput = document.getElementById('highContrast');
+
+        // Toast container
+        this.toastContainer = document.getElementById('toastContainer');
+    }
+
+    /**
+     * Load settings from localStorage with defaults
+     * @returns {Object} Settings object
+     */
     loadSettings() {
         const defaults = {
             accentColor: '#2ECC71',
@@ -23,163 +75,237 @@ class DashboardEnhancements {
             highContrast: false
         };
 
-        const saved = localStorage.getItem('dashboardSettings');
-        return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
+        try {
+            const saved = localStorage.getItem('dashboardSettings');
+            return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
+        } catch (error) {
+            console.error('Error loading settings:', error);
+            return defaults;
+        }
     }
 
+    /**
+     * Save settings to localStorage
+     */
     saveSettings() {
-        localStorage.setItem('dashboardSettings', JSON.stringify(this.settings));
-        this.showToast('success', 'Settings Saved', 'Your preferences have been updated');
+        try {
+            localStorage.setItem('dashboardSettings', JSON.stringify(this.settings));
+            this.showToast('success', 'Settings Saved', 'Your preferences have been updated');
+        } catch (error) {
+            console.error('Error saving settings:', error);
+            this.showToast('error', 'Save Failed', 'Could not save settings');
+        }
     }
 
+    /**
+     * Reset settings to defaults
+     */
     resetSettings() {
-        localStorage.removeItem('dashboardSettings');
-        this.settings = this.loadSettings();
-        this.applySettings();
-        this.updateSettingsUI();
-        this.showToast('info', 'Settings Reset', 'All settings restored to defaults');
+        try {
+            localStorage.removeItem('dashboardSettings');
+            this.settings = this.loadSettings();
+            this.applySettings();
+            this.updateSettingsUI();
+            this.showToast('info', 'Settings Reset', 'All settings restored to defaults');
+        } catch (error) {
+            console.error('Error resetting settings:', error);
+        }
     }
 
+    /**
+     * Apply settings to the dashboard
+     */
     applySettings() {
+        const root = document.documentElement;
+
         // Apply accent color
-        document.documentElement.style.setProperty('--risk-normal', this.settings.accentColor);
+        root.style.setProperty('--risk-normal', this.settings.accentColor);
 
         // Apply density
-        const root = document.documentElement;
-        if (this.settings.density === 'compact') {
-            root.style.setProperty('--spacing-xs', '4px');
-            root.style.setProperty('--spacing-sm', '6px');
-            root.style.setProperty('--spacing-md', '10px');
-            root.style.setProperty('--spacing-lg', '14px');
-            root.style.setProperty('--spacing-xl', '18px');
-            root.style.setProperty('--spacing-2xl', '24px');
-        } else if (this.settings.density === 'spacious') {
-            root.style.setProperty('--spacing-xs', '6px');
-            root.style.setProperty('--spacing-sm', '10px');
-            root.style.setProperty('--spacing-md', '16px');
-            root.style.setProperty('--spacing-lg', '24px');
-            root.style.setProperty('--spacing-xl', '32px');
-            root.style.setProperty('--spacing-2xl', '48px');
-        }
+        const spacingMap = {
+            compact: { xs: '4px', sm: '6px', md: '10px', lg: '14px', xl: '18px', '2xl': '24px' },
+            comfortable: { xs: '4px', sm: '8px', md: '12px', lg: '16px', xl: '20px', '2xl': '24px' },
+            spacious: { xs: '6px', sm: '10px', md: '16px', lg: '24px', xl: '32px', '2xl': '48px' }
+        };
 
-        // Apply reduced motion
-        if (this.settings.reducedMotion) {
-            document.body.classList.add('reduced-motion');
-        } else {
-            document.body.classList.remove('reduced-motion');
-        }
+        const spacing = spacingMap[this.settings.density] || spacingMap.comfortable;
+        Object.entries(spacing).forEach(([key, value]) => {
+            root.style.setProperty(`--spacing-${key}`, value);
+        });
 
-        // Apply high contrast
-        if (this.settings.highContrast) {
-            document.body.classList.add('high-contrast');
-        } else {
-            document.body.classList.remove('high-contrast');
-        }
+        // Apply accessibility settings
+        document.body.classList.toggle('reduced-motion', this.settings.reducedMotion);
+        document.body.classList.toggle('high-contrast', this.settings.highContrast);
     }
 
+    /**
+     * Update settings UI inputs
+     */
     updateSettingsUI() {
-        document.getElementById('accentColor').value = this.settings.accentColor;
-        document.getElementById('density').value = this.settings.density;
-        document.getElementById('chartRefresh').value = this.settings.chartRefresh;
-        document.getElementById('kpiRefresh').value = this.settings.kpiRefresh;
-        document.getElementById('reducedMotion').checked = this.settings.reducedMotion;
-        document.getElementById('highContrast').checked = this.settings.highContrast;
+        if (this.accentColorInput) this.accentColorInput.value = this.settings.accentColor;
+        if (this.densityInput) this.densityInput.value = this.settings.density;
+        if (this.chartRefreshInput) this.chartRefreshInput.value = this.settings.chartRefresh;
+        if (this.kpiRefreshInput) this.kpiRefreshInput.value = this.settings.kpiRefresh;
+        if (this.reducedMotionInput) this.reducedMotionInput.checked = this.settings.reducedMotion;
+        if (this.highContrastInput) this.highContrastInput.checked = this.settings.highContrast;
     }
 
-    // ============================================
-    // Modal System
-    // ============================================
+    /**
+     * Initialize modal system with event listeners
+     */
     initializeModals() {
-        // Settings modal
-        const settingsBtn = document.getElementById('settingsBtn');
-        const settingsModal = document.getElementById('settingsModal');
-        const closeSettings = document.getElementById('closeSettings');
-        const saveSettings = document.getElementById('saveSettings');
-        const resetSettings = document.getElementById('resetSettings');
+        // Settings modal handlers
+        if (this.settingsBtn && this.settingsModal) {
+            const openHandler = () => {
+                this.openModal(this.settingsModal);
+                this.updateSettingsUI();
+            };
+            this.settingsBtn.addEventListener('click', openHandler);
+            this.cleanupHandlers.push(() => this.settingsBtn.removeEventListener('click', openHandler));
+        }
 
-        settingsBtn.addEventListener('click', () => {
-            this.openModal(settingsModal);
-            this.updateSettingsUI();
-        });
+        if (this.closeSettings && this.settingsModal) {
+            const closeHandler = () => this.closeModal(this.settingsModal);
+            this.closeSettings.addEventListener('click', closeHandler);
+            this.cleanupHandlers.push(() => this.closeSettings.removeEventListener('click', closeHandler));
+        }
 
-        closeSettings.addEventListener('click', () => this.closeModal(settingsModal));
-        settingsModal.querySelector('.modal-overlay').addEventListener('click', () => this.closeModal(settingsModal));
-
-        saveSettings.addEventListener('click', () => {
-            this.settings.accentColor = document.getElementById('accentColor').value;
-            this.settings.density = document.getElementById('density').value;
-            this.settings.chartRefresh = parseInt(document.getElementById('chartRefresh').value);
-            this.settings.kpiRefresh = parseInt(document.getElementById('kpiRefresh').value);
-            this.settings.reducedMotion = document.getElementById('reducedMotion').checked;
-            this.settings.highContrast = document.getElementById('highContrast').checked;
-
-            this.saveSettings();
-            this.applySettings();
-            this.closeModal(settingsModal);
-
-            // Restart data updates with new refresh rates
-            if (this.dashboard) {
-                this.dashboard.restartDataUpdates(this.settings);
+        if (this.settingsModal) {
+            const overlay = this.settingsModal.querySelector('.modal-overlay');
+            if (overlay) {
+                const overlayHandler = () => this.closeModal(this.settingsModal);
+                overlay.addEventListener('click', overlayHandler);
+                this.cleanupHandlers.push(() => overlay.removeEventListener('click', overlayHandler));
             }
-        });
+        }
 
-        resetSettings.addEventListener('click', () => {
-            if (confirm('Reset all settings to defaults?')) {
-                this.resetSettings();
+        if (this.saveSettingsBtn) {
+            const saveHandler = () => {
+                this.settings.accentColor = this.accentColorInput?.value || this.settings.accentColor;
+                this.settings.density = this.densityInput?.value || this.settings.density;
+                this.settings.chartRefresh = parseInt(this.chartRefreshInput?.value) || this.settings.chartRefresh;
+                this.settings.kpiRefresh = parseInt(this.kpiRefreshInput?.value) || this.settings.kpiRefresh;
+                this.settings.reducedMotion = this.reducedMotionInput?.checked || false;
+                this.settings.highContrast = this.highContrastInput?.checked || false;
+
+                this.saveSettings();
+                this.applySettings();
+                this.closeModal(this.settingsModal);
+
+                // Restart data updates with new refresh rates
+                if (this.dashboard?.restartDataUpdates) {
+                    this.dashboard.restartDataUpdates(this.settings);
+                }
+            };
+            this.saveSettingsBtn.addEventListener('click', saveHandler);
+            this.cleanupHandlers.push(() => this.saveSettingsBtn.removeEventListener('click', saveHandler));
+        }
+
+        if (this.resetSettingsBtn) {
+            const resetHandler = () => {
+                if (confirm('Reset all settings to defaults?')) {
+                    this.resetSettings();
+                }
+            };
+            this.resetSettingsBtn.addEventListener('click', resetHandler);
+            this.cleanupHandlers.push(() => this.resetSettingsBtn.removeEventListener('click', resetHandler));
+        }
+
+        // Export modal handlers
+        if (this.exportBtn && this.exportModal) {
+            const openHandler = () => this.openModal(this.exportModal);
+            this.exportBtn.addEventListener('click', openHandler);
+            this.cleanupHandlers.push(() => this.exportBtn.removeEventListener('click', openHandler));
+        }
+
+        if (this.closeExport && this.exportModal) {
+            const closeHandler = () => this.closeModal(this.exportModal);
+            this.closeExport.addEventListener('click', closeHandler);
+            this.cleanupHandlers.push(() => this.closeExport.removeEventListener('click', closeHandler));
+        }
+
+        if (this.exportModal) {
+            const overlay = this.exportModal.querySelector('.modal-overlay');
+            if (overlay) {
+                const overlayHandler = () => this.closeModal(this.exportModal);
+                overlay.addEventListener('click', overlayHandler);
+                this.cleanupHandlers.push(() => overlay.removeEventListener('click', overlayHandler));
             }
-        });
-
-        // Export modal
-        const exportBtn = document.getElementById('exportBtn');
-        const exportModal = document.getElementById('exportModal');
-        const closeExport = document.getElementById('closeExport');
-
-        exportBtn.addEventListener('click', () => this.openModal(exportModal));
-        closeExport.addEventListener('click', () => this.closeModal(exportModal));
-        exportModal.querySelector('.modal-overlay').addEventListener('click', () => this.closeModal(exportModal));
+        }
 
         // Escape key to close modals
-        document.addEventListener('keydown', (e) => {
+        const escapeHandler = (e) => {
             if (e.key === 'Escape') {
-                this.closeModal(settingsModal);
-                this.closeModal(exportModal);
+                this.closeModal(this.settingsModal);
+                this.closeModal(this.exportModal);
             }
-        });
+        };
+        document.addEventListener('keydown', escapeHandler);
+        this.cleanupHandlers.push(() => document.removeEventListener('keydown', escapeHandler));
     }
 
+    /**
+     * Open modal
+     * @param {HTMLElement} modal - Modal element
+     */
     openModal(modal) {
-        modal.classList.add('active');
-        document.body.style.overflow = 'hidden';
+        if (modal) {
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
     }
 
+    /**
+     * Close modal
+     * @param {HTMLElement} modal - Modal element
+     */
     closeModal(modal) {
-        modal.classList.remove('active');
-        document.body.style.overflow = '';
+        if (modal) {
+            modal.classList.remove('active');
+            document.body.style.overflow = '';
+        }
     }
 
-    // ============================================
-    // Export Functionality
-    // ============================================
+    /**
+     * Initialize export functionality
+     */
     initializeExport() {
-        document.getElementById('exportChartImage').addEventListener('click', () => {
-            this.exportChartImage();
-        });
+        if (this.exportChartBtn) {
+            const handler = () => this.exportChartImage();
+            this.exportChartBtn.addEventListener('click', handler);
+            this.cleanupHandlers.push(() => this.exportChartBtn.removeEventListener('click', handler));
+        }
 
-        document.getElementById('exportKPIData').addEventListener('click', () => {
-            this.exportKPIData();
-        });
+        if (this.exportKPIBtn) {
+            const handler = () => this.exportKPIData();
+            this.exportKPIBtn.addEventListener('click', handler);
+            this.cleanupHandlers.push(() => this.exportKPIBtn.removeEventListener('click', handler));
+        }
 
-        document.getElementById('exportFullReport').addEventListener('click', () => {
-            this.exportFullReport();
-        });
+        if (this.exportReportBtn) {
+            const handler = () => this.exportFullReport();
+            this.exportReportBtn.addEventListener('click', handler);
+            this.cleanupHandlers.push(() => this.exportReportBtn.removeEventListener('click', handler));
+        }
     }
 
+    /**
+     * Export chart as PNG image
+     */
     exportChartImage() {
         const canvas = document.getElementById('priceChart');
-        if (!canvas) return;
+        if (!canvas) {
+            this.showToast('error', 'Export Failed', 'Chart not found');
+            return;
+        }
 
         try {
             canvas.toBlob((blob) => {
+                if (!blob) {
+                    this.showToast('error', 'Export Failed', 'Could not create image');
+                    return;
+                }
+
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
@@ -188,18 +314,22 @@ class DashboardEnhancements {
                 URL.revokeObjectURL(url);
 
                 this.showToast('success', 'Chart Exported', 'Chart saved as PNG image');
-                this.closeModal(document.getElementById('exportModal'));
+                this.closeModal(this.exportModal);
             });
         } catch (error) {
+            console.error('Export error:', error);
             this.showToast('error', 'Export Failed', 'Could not export chart image');
         }
     }
 
+    /**
+     * Export KPI data as CSV
+     */
     exportKPIData() {
         try {
             const kpiData = this.collectKPIData();
             const csv = this.convertToCSV(kpiData);
-            const blob = new Blob([csv], { type: 'text/csv' });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -208,17 +338,25 @@ class DashboardEnhancements {
             URL.revokeObjectURL(url);
 
             this.showToast('success', 'Data Exported', 'KPI data saved as CSV file');
-            this.closeModal(document.getElementById('exportModal'));
+            this.closeModal(this.exportModal);
         } catch (error) {
+            console.error('Export error:', error);
             this.showToast('error', 'Export Failed', 'Could not export KPI data');
         }
     }
 
+    /**
+     * Export full report (placeholder)
+     */
     exportFullReport() {
         this.showToast('info', 'Generating Report', 'PDF report generation coming soon');
-        this.closeModal(document.getElementById('exportModal'));
+        this.closeModal(this.exportModal);
     }
 
+    /**
+     * Collect KPI data from DOM
+     * @returns {Array} Array of KPI data objects
+     */
     collectKPIData() {
         const kpiCards = document.querySelectorAll('.kpi-card');
         const data = [];
@@ -228,12 +366,22 @@ class DashboardEnhancements {
             const value = card.querySelector('.kpi-value')?.textContent.trim() || '';
             const change = card.querySelector('.kpi-change')?.textContent.trim() || '';
 
-            data.push({ metric: label, value, change, timestamp: new Date().toISOString() });
+            data.push({
+                metric: label,
+                value,
+                change,
+                timestamp: new Date().toISOString()
+            });
         });
 
         return data;
     }
 
+    /**
+     * Convert data array to CSV format
+     * @param {Array} data - Data to convert
+     * @returns {string} CSV string
+     */
     convertToCSV(data) {
         if (!data || data.length === 0) return '';
 
@@ -251,11 +399,37 @@ class DashboardEnhancements {
         return csvRows.join('\n');
     }
 
-    // ============================================
-    // Toast Notifications
-    // ============================================
+    /**
+     * Show toast notification with queue management
+     * @param {string} type - Toast type (success, error, info)
+     * @param {string} title - Toast title
+     * @param {string} message - Toast message
+     */
     showToast(type, title, message) {
-        const container = document.getElementById('toastContainer');
+        // Limit active toasts
+        if (this.activeToasts.length >= DashboardEnhancements.MAX_TOASTS) {
+            const oldestToast = this.activeToasts.shift();
+            this.removeToast(oldestToast);
+        }
+
+        const toast = this.createToast(type, title, message);
+        this.toastContainer.appendChild(toast);
+        this.activeToasts.push(toast);
+
+        // Auto-remove after duration
+        setTimeout(() => {
+            this.removeToast(toast);
+        }, DashboardEnhancements.TOAST_DURATION);
+    }
+
+    /**
+     * Create toast element
+     * @param {string} type - Toast type
+     * @param {string} title - Toast title
+     * @param {string} message - Toast message
+     * @returns {HTMLElement} Toast element
+     */
+    createToast(type, title, message) {
         const toast = document.createElement('div');
         toast.className = `toast ${type}`;
 
@@ -278,24 +452,50 @@ class DashboardEnhancements {
             </button>
         `;
 
-        container.appendChild(toast);
+        // Close button handler
+        const closeBtn = toast.querySelector('.toast-close');
+        closeBtn.addEventListener('click', () => this.removeToast(toast));
 
-        // Close button
-        toast.querySelector('.toast-close').addEventListener('click', () => {
-            this.removeToast(toast);
-        });
-
-        // Auto-remove after 4 seconds
-        setTimeout(() => {
-            this.removeToast(toast);
-        }, 4000);
+        return toast;
     }
 
+    /**
+     * Remove toast with animation
+     * @param {HTMLElement} toast - Toast element to remove
+     */
     removeToast(toast) {
+        if (!toast || !toast.parentElement) return;
+
         toast.classList.add('removing');
+
         setTimeout(() => {
             toast.remove();
-        }, 200);
+            const index = this.activeToasts.indexOf(toast);
+            if (index > -1) {
+                this.activeToasts.splice(index, 1);
+            }
+        }, DashboardEnhancements.TOAST_REMOVE_DELAY);
+    }
+
+    /**
+     * Cleanup method to prevent memory leaks
+     */
+    destroy() {
+        // Remove all event listeners
+        this.cleanupHandlers.forEach(cleanup => cleanup());
+        this.cleanupHandlers = [];
+
+        // Clear toasts
+        this.activeToasts.forEach(toast => toast.remove());
+        this.activeToasts = [];
+        this.toastQueue = [];
+
+        // Clear DOM references
+        Object.keys(this).forEach(key => {
+            if (this[key] instanceof HTMLElement) {
+                this[key] = null;
+            }
+        });
     }
 }
 
@@ -305,6 +505,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Wait for main dashboard to initialize
     setTimeout(() => {
         dashboardEnhancements = new DashboardEnhancements(window.tradingDashboard);
-        console.log('✓ Dashboard enhancements initialized');
+        console.log('✓ Dashboard enhancements initialized with optimized performance');
     }, 100);
+});
+
+// Cleanup on page unload
+window.addEventListener('beforeunload', () => {
+    if (dashboardEnhancements) {
+        dashboardEnhancements.destroy();
+    }
 });

@@ -56,6 +56,12 @@
     --transition-instant: 100ms ease-out;
 
     /* No Shadows - Flat Design */
+
+    /* Performance Optimizations */
+    /* Enable CSS containment for isolated sections */
+    --contain-layout: layout;
+    --contain-paint: paint;
+    --contain-strict: strict;
 }
 
 
@@ -78,6 +84,58 @@ body {
     overflow-x: hidden;
 }
 
+
+/* ============================================
+   Performance Optimizations
+   ============================================ */
+/* Enable CSS containment for better rendering performance */
+.kpi-card,
+.chart-section,
+.insight-card,
+.control-card {
+    contain: layout style paint;
+}
+
+/* GPU acceleration for animated elements */
+.modal-content,
+.toast,
+.chart-control-btn,
+.export-option {
+    will-change: transform;
+}
+
+/* Optimize canvas rendering */
+#priceChart {
+    will-change: contents;
+}
+
+/* Reduced motion support for accessibility */
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+}
+
+/* High contrast mode support */
+.high-contrast {
+    --divider: rgba(255, 255, 255, 0.16);
+    --divider-strong: rgba(255, 255, 255, 0.24);
+    --text-secondary: #C9CDD1;
+    --text-tertiary: #9CA3AF;
+}
 
 /* ============================================
    Sidebar
